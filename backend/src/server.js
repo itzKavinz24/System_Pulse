@@ -3,9 +3,6 @@ import cors from "cors";
 import dotenv from "dotenv";
 import serviceRoutes from "./routes/serviceRoutes.js";
 
-
-
-
 dotenv.config();
 
 const app = express();

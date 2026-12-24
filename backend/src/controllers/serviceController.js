@@ -1,6 +1,7 @@
 import {
     createService,
-    getServicesByUser
+    getServicesByUser,
+     updateService
 } from "../services/serviceService.js";
 export const registerService = async (req, res) => {
     try {
@@ -94,6 +95,75 @@ export const fetchServices = async (req, res) => {
     } catch (error) {
 
         console.error("Fetch services error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+export const updateServiceController = async (req, res) => {
+    try {
+
+        // Get service ID from URL
+        const { id } = req.params;
+
+        // Get user ID and updated details from request body
+        const {
+            user_id,
+            name,
+            health_url,
+            interval_seconds,
+            timeout_seconds
+        } = req.body;
+
+        // Validate required fields
+        if (!user_id || !name || !health_url) {
+            return res.status(400).json({
+                success: false,
+                message: "user_id, name and health_url are required"
+            });
+        }
+
+        // Update service
+        const service = await updateService(id, user_id, {
+            name,
+            health_url,
+            interval_seconds,
+            timeout_seconds
+        });
+
+        // Check whether service exists
+        if (!service) {
+            return res.status(404).json({
+                success: false,
+                message: "Service not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Service updated successfully",
+            data: service
+        });
+
+    } catch (error) {
+
+        console.error("Update service error:", error);
+
+        if (error.code === "23505") {
+            return res.status(409).json({
+                success: false,
+                message: "Service name already exists"
+            });
+        }
+
+        if (error.code === "23514") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid monitoring configuration"
+            });
+        }
 
         return res.status(500).json({
             success: false,

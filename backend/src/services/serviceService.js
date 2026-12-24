@@ -50,3 +50,38 @@ export const getServicesByUser = async (user_id) => {
 
   return result.rows;
 };
+
+export const updateService = async (service_id, user_id, data) => {
+
+    const {
+        name,
+        health_url,
+        interval_seconds,
+        timeout_seconds
+    } = data;
+
+    const query = `
+        UPDATE services
+        SET
+            name = $1,
+            health_url = $2,
+            interval_seconds = $3,
+            timeout_seconds = $4,
+            updated_at = NOW()
+        WHERE id = $5 AND user_id = $6
+        RETURNING *
+    `;
+
+    const values = [
+        name,
+        health_url,
+        interval_seconds,
+        timeout_seconds,
+        service_id,
+        user_id
+    ];
+
+    const result = await pool.query(query, values);
+
+    return result.rows[0];
+};

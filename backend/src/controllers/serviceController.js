@@ -1,7 +1,8 @@
 import {
     createService,
     getServicesByUser,
-     updateService
+    updateService,
+    deleteService
 } from "../services/serviceService.js";
 export const registerService = async (req, res) => {
     try {
@@ -164,6 +165,44 @@ export const updateServiceController = async (req, res) => {
                 message: "Invalid monitoring configuration"
             });
         }
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+export const deleteServiceController = async (req, res) => {
+    try {
+
+        const { id } = req.params;
+        const { user_id } = req.body;
+
+        if (!user_id) {
+            return res.status(400).json({
+                success: false,
+                message: "user_id is required"
+            });
+        }
+
+        const service = await deleteService(id, user_id);
+
+        if (!service) {
+            return res.status(404).json({
+                success: false,
+                message: "Service not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Service deleted successfully",
+            data: service
+        });
+
+    } catch (error) {
+
+        console.error("Delete service error:", error);
 
         return res.status(500).json({
             success: false,

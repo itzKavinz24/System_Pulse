@@ -85,3 +85,17 @@ export const updateService = async (service_id, user_id, data) => {
 
     return result.rows[0];
 };
+export const deleteService = async (service_id, user_id) => {
+
+    const query = `
+        DELETE FROM services
+        WHERE id = $1 AND user_id = $2
+        RETURNING *
+    `;
+
+    const values = [service_id, user_id];
+
+    const result = await pool.query(query, values);
+
+    return result.rows[0];
+};

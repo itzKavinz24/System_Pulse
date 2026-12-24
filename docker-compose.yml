@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: systempulse-db
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: systempulse_dev
+      POSTGRES_DB: systempulse
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

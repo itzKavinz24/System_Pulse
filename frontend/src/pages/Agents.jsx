@@ -190,6 +190,7 @@ function Agents() {
                             <tr>
                                 <th className="px-5 py-4">Service</th>
                                 <th className="px-5 py-4">Agent ID</th>
+                                <th className="px-5 py-4">Version</th>
                                 <th className="px-5 py-4">Status</th>
                                 <th className="px-5 py-4">CPU Usage</th>
                                 <th className="px-5 py-4">Memory RSS</th>
@@ -203,7 +204,7 @@ function Agents() {
                             {agents.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan="7"
+                                        colSpan="8"
                                         className="text-center py-8 text-slate-400"
                                     >
                                         No agents registered yet.
@@ -230,6 +231,11 @@ function Agents() {
 
                                             <td className="px-5 py-4 text-slate-400 font-mono text-xs">
                                                 {agent.id}
+                                            </td>
+
+                                            {/* Agent version */}
+                                            <td className="px-5 py-4 text-slate-300 font-mono">
+                                                {agent.agent_version || "Unknown"}
                                             </td>
 
                                             <td className="px-5 py-4">

@@ -1,17 +1,17 @@
+
 import {
     registerAgent,
     updateAgentHeartbeat,
     saveAgentMetrics,
-     getAgentsByUser,
+    getAgentsByUser,
     getAgentMetrics
 } from "../services/agentService.js";
 
-
+// Register a new agent
 export const registerAgentController = async (req, res) => {
     try {
         const { service_id } = req.body;
 
-        // Validate input
         if (!service_id) {
             return res.status(400).json({
                 success: false,
@@ -19,10 +19,8 @@ export const registerAgentController = async (req, res) => {
             });
         }
 
-        // Get user ID from verified JWT middleware
         const user_id = req.user.id;
 
-        // Register agent
         const result = await registerAgent(service_id, user_id);
 
         if (!result) {
@@ -50,13 +48,28 @@ export const registerAgentController = async (req, res) => {
         });
     }
 };
-// Receive agent heartbeat
+
+// Receive agent heartbeat and version
 export const receiveHeartbeat = async (req, res) => {
     try {
-        // Agent identity comes from authentication middleware
         const agent_id = req.agent.id;
+        const { agent_version } = req.body;
 
-        const result = await updateAgentHeartbeat(agent_id);
+        if (
+            typeof agent_version !== "string" ||
+            agent_version.trim().length === 0 ||
+            agent_version.length > 30
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "A valid agent version is required."
+            });
+        }
+
+        const result = await updateAgentHeartbeat(
+            agent_id,
+            agent_version.trim()
+        );
 
         if (!result) {
             return res.status(404).json({
@@ -81,6 +94,7 @@ export const receiveHeartbeat = async (req, res) => {
     }
 };
 
+// Receive agent runtime metrics
 export const receiveAgentMetrics = async (req, res) => {
     try {
         const {
@@ -90,7 +104,6 @@ export const receiveAgentMetrics = async (req, res) => {
             heap_total_bytes
         } = req.body;
 
-        // Validate that all metrics are present and numeric
         const metrics = [
             cpu_usage_percent,
             memory_rss_bytes,
@@ -112,7 +125,6 @@ export const receiveAgentMetrics = async (req, res) => {
             });
         }
 
-        // CPU must be between 0 and 100
         if (cpu_usage_percent < 0 || cpu_usage_percent > 100) {
             return res.status(400).json({
                 success: false,
@@ -120,7 +132,6 @@ export const receiveAgentMetrics = async (req, res) => {
             });
         }
 
-        // Memory measurements must be non-negative integers
         const memoryValues = [
             memory_rss_bytes,
             heap_used_bytes,
@@ -138,7 +149,6 @@ export const receiveAgentMetrics = async (req, res) => {
             });
         }
 
-        // Used heap cannot exceed total heap
         if (heap_used_bytes > heap_total_bytes) {
             return res.status(400).json({
                 success: false,
@@ -146,7 +156,6 @@ export const receiveAgentMetrics = async (req, res) => {
             });
         }
 
-        // Agent identity comes from authentication middleware
         const agent_id = req.agent.id;
 
         const result = await saveAgentMetrics(agent_id, {
@@ -172,8 +181,7 @@ export const receiveAgentMetrics = async (req, res) => {
     }
 };
 
-
-
+// Fetch all agents belonging to authenticated user
 export const getAgentsController = async (req, res) => {
     try {
         const user_id = req.user.id;
@@ -195,7 +203,7 @@ export const getAgentsController = async (req, res) => {
     }
 };
 
-
+// Fetch historical agent metrics
 export const getAgentMetricsController = async (req, res) => {
     try {
         const { agentId } = req.params;

@@ -4,6 +4,7 @@ import { randomBytes, createHash } from "crypto";
 
 // Register a new monitoring agent
 export const registerAgent = async (service_id, user_id) => {
+
     const apiKey = "sp_agent_" + randomBytes(32).toString("hex");
 
     const apiKeyHash = createHash("sha256")
@@ -46,29 +47,39 @@ export const registerAgent = async (service_id, user_id) => {
     };
 };
 
-// Update agent heartbeat
-export const updateAgentHeartbeat = async (agent_id) => {
+// Update agent heartbeat and version
+export const updateAgentHeartbeat = async (
+    agent_id,
+    agent_version
+) => {
+
     const query = `
         UPDATE agents
         SET
             status = 'CONNECTED',
             last_heartbeat = NOW(),
+            agent_version = $2,
             updated_at = NOW()
         WHERE id = $1
         RETURNING
             id,
             service_id,
             status,
-            last_heartbeat
+            last_heartbeat,
+            agent_version
     `;
 
-    const result = await pool.query(query, [agent_id]);
+    const result = await pool.query(
+        query,
+        [agent_id, agent_version]
+    );
 
     return result.rows[0];
 };
 
 // Store agent runtime metrics
 export const saveAgentMetrics = async (agent_id, metrics) => {
+
     const {
         cpu_usage_percent,
         memory_rss_bytes,
@@ -103,6 +114,7 @@ export const saveAgentMetrics = async (agent_id, metrics) => {
 
 // Fetch all agents belonging to a user
 export const getAgentsByUser = async (user_id) => {
+
     const query = `
         SELECT
             a.id,
@@ -126,6 +138,7 @@ export const getAgentsByUser = async (user_id) => {
 
 // Fetch historical metrics for an agent
 export const getAgentMetrics = async (agent_id, user_id) => {
+
     const query = `
         SELECT
             m.id,
@@ -147,7 +160,10 @@ export const getAgentMetrics = async (agent_id, user_id) => {
         LIMIT 100
     `;
 
-    const result = await pool.query(query, [agent_id, user_id]);
+    const result = await pool.query(
+        query,
+        [agent_id, user_id]
+    );
 
     return result.rows;
 };

@@ -18,8 +18,10 @@ export const createReporter = ({
         baseUrl.hostname === "127.0.0.1" ||
         baseUrl.hostname === "::1";
 
-    if (baseUrl.protocol !== "https:" &&
-        !(baseUrl.protocol === "http:" && isLocal)) {
+    if (
+        baseUrl.protocol !== "https:" &&
+        !(baseUrl.protocol === "http:" && isLocal)
+    ) {
         throw new Error("SystemPulse endpoint must use HTTPS.");
     }
 
@@ -51,9 +53,11 @@ export const createReporter = ({
         return response.json();
     };
 
-    // Send agent heartbeat
-    const sendHeartbeat = async () => {
-        return sendRequest("/api/agents/heartbeat");
+    // Send agent heartbeat with version
+    const sendHeartbeat = async (agentVersion) => {
+        return sendRequest("/api/agents/heartbeat", {
+            agent_version: agentVersion
+        });
     };
 
     // Send CPU and memory metrics

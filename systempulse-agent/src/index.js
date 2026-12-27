@@ -1,6 +1,7 @@
 
 import { collectMetrics } from "./collector.js";
 import { createReporter } from "./reporter.js";
+import packageJson from "../package.json" with { type: "json" };
 
 export const initSystemPulse = ({
     endpoint,
@@ -17,7 +18,9 @@ export const initSystemPulse = ({
         apiKey
     });
 
-    console.log("SystemPulse Agent initialized.");
+    const agentVersion = packageJson.version;
+
+    console.log(`SystemPulse Agent initialized. Version: ${agentVersion}`);
 
     let stopped = false;
     let running = false;
@@ -33,8 +36,8 @@ export const initSystemPulse = ({
             // Collect runtime metrics
             const metrics = collectMetrics();
 
-            // Send heartbeat
-            await reporter.sendHeartbeat();
+            // Send heartbeat with agent version
+            await reporter.sendHeartbeat(agentVersion);
 
             // Send CPU and memory metrics
             await reporter.sendMetrics(metrics);

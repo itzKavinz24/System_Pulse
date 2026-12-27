@@ -26,6 +26,11 @@ const navigationItems = [
     icon: AlertTriangle,
   },
   {
+    name: "Performance",
+    path: "/performance",
+    icon: Activity
+  },
+  {
     name: "Settings",
     path: "/settings",
     icon: Settings,

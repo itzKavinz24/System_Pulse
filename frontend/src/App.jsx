@@ -7,6 +7,7 @@ import Overview from "./pages/Overview";
 import Services from "./pages/Services";
 import Incidents from "./pages/Incidents";
 import Settings from "./pages/Settings";
+import Performance from "./pages/Performance";
 
 function App() {
   return (
@@ -19,6 +20,8 @@ function App() {
         <Route path="services" element={<Services />} />
 
         <Route path="incidents" element={<Incidents />} />
+        
+        <Route path="performance" element={<Performance />} />
 
         <Route path="settings" element={<Settings />} />
 

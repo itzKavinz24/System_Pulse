@@ -3,11 +3,14 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 
+// Route imports
+import authRoutes from "./routes/authRoutes.js";
 import serviceRoutes from "./routes/serviceRoutes.js";
 import monitoringRoutes from "./routes/monitoringRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import incidentRoutes from "./routes/incidentRoutes.js";
 
+// Monitoring worker
 import { startMonitoringWorker } from "./workers/monitoringWorker.js";
 
 dotenv.config();
@@ -22,10 +25,12 @@ app.use(cors({
 app.use(express.json());
 
 // API Routes
+app.use("/api/auth", authRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/monitoring", monitoringRoutes);
 app.use("/api/health", healthRoutes);
 app.use("/api/incidents", incidentRoutes);
+
 // Start server
 const PORT = process.env.PORT || 5000;
 

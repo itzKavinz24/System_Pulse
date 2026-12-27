@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import {
@@ -7,7 +8,12 @@ import {
     deleteServiceController
 } from "../controllers/serviceController.js";
 
+import { authenticateToken } from "../middleware/authMiddleware.js";
+
 const router = express.Router();
+
+// All service routes require authentication
+router.use(authenticateToken);
 
 router.post("/", registerService);
 

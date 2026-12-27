@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import {
@@ -7,9 +6,14 @@ import {
     resolveIncidentController
 } from "../controllers/incidentController.js";
 
+import { authenticateToken } from "../middleware/authMiddleware.js";
+
 const router = express.Router();
 
-// Get all incidents
+// Protect every incident endpoint
+router.use(authenticateToken);
+
+// Get all incidents belonging to authenticated user
 router.get("/", fetchIncidents);
 
 // Acknowledge an incident

@@ -1,32 +1,46 @@
-import pool from "../config/db.js";
-import { checkService } from "../services/monitoringService.js";
-import { getLatestServiceChecks } from "../services/monitoringService.js";
 
+import pool from "../config/db.js";
+
+import {
+    checkService,
+    getLatestServiceChecks,
+    getServiceCheckHistory,
+    getServiceAvailability
+} from "../services/monitoringService.js";
+
+
+// RUN MANUAL HEALTH CHECK
 export const runHealthCheck = async (req, res) => {
     try {
         const { id } = req.params;
 
-        // Find registered service
+        // Get authenticated user's ID from JWT
+        const user_id = req.user.id;
+
+        // Verify service belongs to authenticated user
         const result = await pool.query(
-            `SELECT * FROM services WHERE id = $1 AND is_active = TRUE`,
-            [id]
+            `SELECT *
+             FROM services
+             WHERE id = $1
+               AND user_id = $2
+               AND is_active = TRUE`,
+            [id, user_id]
         );
 
         if (result.rows.length === 0) {
             return res.status(404).json({
                 success: false,
-                message: "Active service not found"
+                message: "Active service not found."
             });
         }
 
         const service = result.rows[0];
 
-        // Perform health check
         const check = await checkService(service);
 
         return res.status(200).json({
             success: true,
-            message: "Health check completed",
+            message: "Health check completed.",
             data: check
         });
 
@@ -35,20 +49,17 @@ export const runHealthCheck = async (req, res) => {
 
         return res.status(500).json({
             success: false,
-            message: "Health check failed"
+            message: "Health check failed."
         });
     }
 };
+
+
+// FETCH LATEST HEALTH CHECKS
 export const fetchLatestServiceChecks = async (req, res) => {
     try {
-        const { user_id } = req.query;
-
-        if (!user_id) {
-            return res.status(400).json({
-                success: false,
-                message: "user_id is required"
-            });
-        }
+        // Identify user from verified JWT
+        const user_id = req.user.id;
 
         const checks = await getLatestServiceChecks(user_id);
 
@@ -63,7 +74,82 @@ export const fetchLatestServiceChecks = async (req, res) => {
 
         return res.status(500).json({
             success: false,
-            message: "Unable to fetch monitoring status"
+            message: "Unable to fetch monitoring status."
+        });
+    }
+};
+
+
+// FETCH HISTORICAL HEALTH CHECKS
+export const fetchServiceCheckHistory = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        // Identify user from verified JWT
+        const user_id = req.user.id;
+
+        const history = await getServiceCheckHistory(id, user_id);
+
+        return res.status(200).json({
+            success: true,
+            count: history.length,
+            data: history
+        });
+
+    } catch (error) {
+        console.error("Fetching service check history failed:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to fetch service check history."
+        });
+    }
+};
+
+
+// FETCH SERVICE AVAILABILITY
+export const fetchServiceAvailability = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { hours = "24" } = req.query;
+
+        // Identify user from verified JWT
+        const user_id = req.user.id;
+
+        const allowedPeriods = [24, 168, 720];
+        const selectedHours = Number(hours);
+
+        if (!allowedPeriods.includes(selectedHours)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid period. Use 24, 168 or 720 hours."
+            });
+        }
+
+        const availability = await getServiceAvailability(
+            id,
+            user_id,
+            selectedHours
+        );
+
+        if (!availability) {
+            return res.status(404).json({
+                success: false,
+                message: "Service not found."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: availability
+        });
+
+    } catch (error) {
+        console.error("Fetching service availability failed:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to fetch service availability."
         });
     }
 };

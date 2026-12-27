@@ -167,3 +167,100 @@ export const getLatestServiceChecks = async (user_id) => {
 
     return result.rows;
 };
+
+export const getServiceCheckHistory = async (service_id, user_id) => {
+
+    const result = await pool.query(
+        `
+        SELECT
+            sc.id,
+            sc.status,
+            sc.status_code,
+            sc.response_time_ms,
+            sc.error_message,
+            sc.checked_at
+        FROM service_checks sc
+        INNER JOIN services s
+            ON sc.service_id = s.id
+        WHERE s.id = $1
+          AND s.user_id = $2
+        ORDER BY sc.checked_at DESC
+        LIMIT 100
+        `,
+        [service_id, user_id]
+    );
+
+    // Reverse the records so charts display oldest to newest
+    return result.rows.reverse();
+};
+
+
+export const getServiceAvailability = async (
+    service_id,
+    user_id,
+    hours
+) => {
+
+    const result = await pool.query(
+        `
+        SELECT
+            s.id AS service_id,
+            s.name AS service_name,
+
+            COUNT(sc.id)::INTEGER AS total_checks,
+
+            COUNT(sc.id) FILTER (
+                WHERE sc.status = 'UP'
+            )::INTEGER AS successful_checks,
+
+            COUNT(sc.id) FILTER (
+                WHERE sc.status = 'DOWN'
+            )::INTEGER AS failed_checks
+
+        FROM services s
+
+        LEFT JOIN service_checks sc
+            ON sc.service_id = s.id
+            AND sc.checked_at >= NOW() - (
+                $3::INTEGER * INTERVAL '1 hour'
+            )
+
+        WHERE s.id = $1
+          AND s.user_id = $2
+
+        GROUP BY s.id, s.name
+        `,
+        [service_id, user_id, hours]
+    );
+
+    if (result.rows.length === 0) {
+        return null;
+    }
+
+    const data = result.rows[0];
+
+    const totalChecks = Number(data.total_checks);
+    const successfulChecks = Number(data.successful_checks);
+    const failedChecks = Number(data.failed_checks);
+
+    const uptimePercentage = totalChecks > 0
+        ? (successfulChecks / totalChecks) * 100
+        : 0;
+
+    const downtimePercentage = totalChecks > 0
+        ? (failedChecks / totalChecks) * 100
+        : 0;
+
+    return {
+        service_id: data.service_id,
+        service_name: data.service_name,
+        period_hours: hours,
+        total_checks: totalChecks,
+        successful_checks: successfulChecks,
+        failed_checks: failedChecks,
+        uptime_percentage: Number(uptimePercentage.toFixed(2)),
+        downtime_percentage: Number(downtimePercentage.toFixed(2))
+    };
+};
+
+

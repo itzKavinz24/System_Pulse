@@ -1,21 +1,14 @@
-
 import {
     getIncidentsByUser,
     acknowledgeIncident,
     resolveIncident
 } from "../services/incidentService.js";
 
-// GET /api/incidents?user_id=...
+// GET /api/incidents
 export const fetchIncidents = async (req, res) => {
     try {
-        const { user_id } = req.query;
-
-        if (!user_id) {
-            return res.status(400).json({
-                success: false,
-                message: "user_id is required"
-            });
-        }
+        // Extract user ID from verified JWT
+        const user_id = req.user.id;
 
         const incidents = await getIncidentsByUser(user_id);
 
@@ -39,14 +32,7 @@ export const fetchIncidents = async (req, res) => {
 export const acknowledgeIncidentController = async (req, res) => {
     try {
         const { id } = req.params;
-        const { user_id } = req.body;
-
-        if (!user_id) {
-            return res.status(400).json({
-                success: false,
-                message: "user_id is required"
-            });
-        }
+        const user_id = req.user.id;
 
         const incident = await acknowledgeIncident(id, user_id);
 
@@ -77,14 +63,7 @@ export const acknowledgeIncidentController = async (req, res) => {
 export const resolveIncidentController = async (req, res) => {
     try {
         const { id } = req.params;
-        const { user_id } = req.body;
-
-        if (!user_id) {
-            return res.status(400).json({
-                success: false,
-                message: "user_id is required"
-            });
-        }
+        const user_id = req.user.id;
 
         const incident = await resolveIncident(id, user_id);
 

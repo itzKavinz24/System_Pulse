@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 import {
     Server,
@@ -18,55 +18,80 @@ function Overview() {
 
     const USER_ID = "aa0a787f-910c-43e6-a56a-8cc2816bea09";
 
-    // Dashboard data states
     const [services, setServices] = useState([]);
     const [monitoring, setMonitoring] = useState([]);
     const [incidents, setIncidents] = useState([]);
 
-    // Loading and error states
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    // Fetch all dashboard data
+    // Prevent overlapping API requests
+    const isFetching = useRef(false);
+
     useEffect(() => {
+
+        let isMounted = true;
 
         const fetchDashboardData = async () => {
 
-            try {
+            // Don't start another request if one is already running
+            if (isFetching.current) return;
 
-                setLoading(true);
-                setError("");
+            isFetching.current = true;
+
+            try {
 
                 const [
                     serviceData,
                     monitoringData,
                     incidentData
                 ] = await Promise.all([
-
                     getServices(USER_ID),
                     getLatestServiceChecks(USER_ID),
                     getIncidents(USER_ID)
-
                 ]);
+
+                if (!isMounted) return;
 
                 setServices(serviceData);
                 setMonitoring(monitoringData);
                 setIncidents(incidentData);
 
+                setError("");
+
             } catch (err) {
 
                 console.error("Dashboard data fetching failed:", err);
 
-                setError("Unable to load dashboard data.");
+                if (isMounted) {
+                    setError("Unable to refresh dashboard data.");
+                }
 
             } finally {
 
-                setLoading(false);
+                isFetching.current = false;
+
+                if (isMounted) {
+                    setLoading(false);
+                }
 
             }
+
         };
 
+        // Initial API call
         fetchDashboardData();
+
+        // Automatically refresh every 10 seconds
+        const intervalId = setInterval(() => {
+            fetchDashboardData();
+        }, 10000);
+
+        // Cleanup when component unmounts
+        return () => {
+            isMounted = false;
+            clearInterval(intervalId);
+        };
 
     }, []);
 
@@ -92,12 +117,9 @@ function Overview() {
             incident.status === "ACKNOWLEDGED"
     ).length;
 
-
     return (
 
         <div className="space-y-8">
-
-            {/* Page heading */}
 
             <div>
 
@@ -111,14 +133,13 @@ function Overview() {
 
             </div>
 
-
             {/* Statistics */}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
 
                 <StatCard
                     title="Total Services"
-                    value={loading ? "..." : error ? "—" : totalServices}
+                    value={loading ? "..." : totalServices}
                     description="Registered services"
                     icon={Server}
                     color="text-blue-400"
@@ -126,7 +147,7 @@ function Overview() {
 
                 <StatCard
                     title="Services UP"
-                    value={loading ? "..." : error ? "—" : servicesUp}
+                    value={loading ? "..." : servicesUp}
                     description="Currently healthy"
                     icon={CheckCircle}
                     color="text-green-400"
@@ -134,7 +155,7 @@ function Overview() {
 
                 <StatCard
                     title="Services DOWN"
-                    value={loading ? "..." : error ? "—" : servicesDown}
+                    value={loading ? "..." : servicesDown}
                     description="Currently unhealthy"
                     icon={XCircle}
                     color="text-red-400"
@@ -142,14 +163,13 @@ function Overview() {
 
                 <StatCard
                     title="Active Incidents"
-                    value={loading ? "..." : error ? "—" : activeIncidents}
+                    value={loading ? "..." : activeIncidents}
                     description="Open and acknowledged"
                     icon={AlertTriangle}
                     color="text-yellow-400"
                 />
 
             </div>
-
 
             {/* Registered Services */}
 
@@ -163,43 +183,25 @@ function Overview() {
                     Services registered with SystemPulse.
                 </p>
 
-
-                {/* Loading */}
-
                 {loading && (
-
                     <p className="text-slate-400 py-8">
                         Loading dashboard data...
                     </p>
-
                 )}
-
-
-                {/* Error */}
 
                 {error && (
-
-                    <p className="text-red-400 py-8">
+                    <p className="text-red-400 py-4">
                         {error}
                     </p>
-
                 )}
 
-
-                {/* Empty state */}
-
-                {!loading && !error && services.length === 0 && (
-
+                {!loading && services.length === 0 && (
                     <p className="text-slate-400 py-8">
                         No services registered yet.
                     </p>
-
                 )}
 
-
-                {/* Service list */}
-
-                {!loading && !error && services.length > 0 && (
+                {!loading && services.length > 0 && (
 
                     <div className="mt-6 space-y-3">
 
@@ -228,7 +230,6 @@ function Overview() {
 
                                     </div>
 
-
                                     <div className="text-right">
 
                                         <span
@@ -242,11 +243,9 @@ function Overview() {
                                                             : "text-yellow-400"
                                             }`}
                                         >
-
                                             {!service.is_active
                                                 ? "Inactive"
                                                 : latestCheck?.status || "Unknown"}
-
                                         </span>
 
                                         {latestCheck?.response_time_ms !== null &&

@@ -7,16 +7,22 @@ import {
     Activity,
     Plus,
     X,
-    Pencil
+    Pencil,
+    Trash2,
+    Zap
 } from "lucide-react";
 
 import {
     getServices,
     createService,
-    updateService
+    updateService,
+    deleteService
 } from "../services/serviceApi";
 
-import { getLatestServiceChecks } from "../services/monitoringApi";
+import {
+    getLatestServiceChecks,
+    runManualHealthCheck
+} from "../services/monitoringApi";
 
 // Temporary user ID for development
 const USER_ID = "aa0a787f-910c-43e6-a56a-8cc2816bea09";
@@ -45,6 +51,14 @@ function Services() {
     const [successMessage, setSuccessMessage] = useState("");
     const [editingService, setEditingService] = useState(null);
 
+    // Delete states
+    const [deletingService, setDeletingService] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+
+    // Manual health check state
+    const [checkingServiceId, setCheckingServiceId] = useState(null);
+
+    // Form input values
     const [formData, setFormData] = useState(INITIAL_FORM_DATA);
 
     // Fetch services and monitoring data
@@ -94,7 +108,7 @@ function Services() {
         setShowForm(true);
     };
 
-    // Open form for editing an existing service
+    // Open form for editing a service
     const handleEdit = (service) => {
         setEditingService(service);
 
@@ -178,23 +192,19 @@ function Services() {
             };
 
             if (editingService) {
-                // Update existing service
                 await updateService(editingService.id, serviceData);
 
                 setSuccessMessage("Service updated successfully!");
             } else {
-                // Register new service
                 await createService(serviceData);
 
                 setSuccessMessage("Service registered successfully!");
             }
 
-            // Reset form
             setFormData(INITIAL_FORM_DATA);
             setEditingService(null);
             setShowForm(false);
 
-            // Refresh service list
             await fetchServicesData();
 
         } catch (err) {
@@ -207,6 +217,65 @@ function Services() {
 
         } finally {
             setSubmitting(false);
+        }
+    };
+
+    // Delete selected service
+    const handleDelete = async () => {
+        if (!deletingService) return;
+
+        try {
+            setDeleting(true);
+            setError("");
+
+            const deletedName = deletingService.name;
+
+            await deleteService(deletingService.id, USER_ID);
+
+            setDeletingService(null);
+            setSuccessMessage(`${deletedName} deleted successfully!`);
+
+            await fetchServicesData();
+
+        } catch (err) {
+            console.error("Service deletion failed:", err);
+
+            setError(
+                err.response?.data?.message ||
+                "Unable to delete service. Please try again."
+            );
+
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    // Trigger an immediate health check
+    const handleManualCheck = async (service) => {
+        try {
+            setCheckingServiceId(service.id);
+            setError("");
+            setSuccessMessage("");
+
+            await runManualHealthCheck(service.id);
+
+            setSuccessMessage(
+                `Health check completed for ${service.name}.`
+            );
+
+            // Fetch the latest monitoring result
+            await fetchServicesData();
+
+        } catch (err) {
+            console.error("Manual health check failed:", err);
+
+            setError(
+                err.response?.data?.message ||
+                `Unable to check ${service.name}. Please try again.`
+            );
+
+        } finally {
+            setCheckingServiceId(null);
         }
     };
 
@@ -490,7 +559,7 @@ function Services() {
                             return (
                                 <div
                                     key={service.id}
-                                    className="border border-slate-800 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+                                    className="border border-slate-800 rounded-lg p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
                                 >
 
                                     <div className="min-w-0">
@@ -520,9 +589,10 @@ function Services() {
 
                                     </div>
 
-                                    <div className="flex items-center gap-4 shrink-0">
+                                    {/* Status and action buttons */}
+                                    <div className="flex flex-wrap items-center gap-3">
 
-                                        <div className="sm:text-right">
+                                        <div className="sm:text-right min-w-16">
 
                                             <p className={`text-sm font-semibold ${status.color}`}>
                                                 {status.label}
@@ -536,6 +606,23 @@ function Services() {
 
                                         </div>
 
+                                        {/* Manual Health Check */}
+                                        <button
+                                            type="button"
+                                            onClick={() => handleManualCheck(service)}
+                                            disabled={
+                                                checkingServiceId === service.id ||
+                                                !service.is_active
+                                            }
+                                            className="flex items-center gap-2 px-3 py-2 rounded-lg border border-blue-500/30 text-blue-400 hover:bg-blue-500/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            <Zap size={14} />
+                                            {checkingServiceId === service.id
+                                                ? "Checking..."
+                                                : "Check Now"}
+                                        </button>
+
+                                        {/* Edit button */}
                                         <button
                                             type="button"
                                             onClick={() => handleEdit(service)}
@@ -545,11 +632,77 @@ function Services() {
                                             Edit
                                         </button>
 
+                                        {/* Delete button */}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDeletingService(service);
+                                                setError("");
+                                                setSuccessMessage("");
+                                            }}
+                                            className="flex items-center gap-2 px-3 py-2 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10"
+                                        >
+                                            <Trash2 size={14} />
+                                            Delete
+                                        </button>
+
                                     </div>
 
                                 </div>
                             );
                         })}
+
+                    </div>
+                </div>
+            )}
+
+            {/* Delete confirmation dialog */}
+            {deletingService && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+
+                    <div className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 p-6">
+
+                        <div className="flex items-center gap-3">
+
+                            <div className="rounded-full bg-red-500/10 p-3">
+                                <Trash2 className="text-red-400" size={22} />
+                            </div>
+
+                            <h3 className="text-lg font-semibold text-white">
+                                Delete Service?
+                            </h3>
+
+                        </div>
+
+                        <p className="mt-4 text-sm text-slate-400">
+                            Are you sure you want to delete{" "}
+                            <span className="font-semibold text-white">
+                                {deletingService.name}
+                            </span>
+                            ? This action cannot be undone.
+                        </p>
+
+                        <div className="mt-6 flex justify-end gap-3">
+
+                            <button
+                                type="button"
+                                onClick={() => setDeletingService(null)}
+                                disabled={deleting}
+                                className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={handleDelete}
+                                disabled={deleting}
+                                className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-500 disabled:opacity-50"
+                            >
+                                {deleting ? "Deleting..." : "Delete Service"}
+                            </button>
+
+                        </div>
 
                     </div>
                 </div>

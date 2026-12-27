@@ -9,6 +9,7 @@ import serviceRoutes from "./routes/serviceRoutes.js";
 import monitoringRoutes from "./routes/monitoringRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import incidentRoutes from "./routes/incidentRoutes.js";
+import agentRoutes from "./routes/agentRoutes.js";
 
 // Monitoring worker
 import { startMonitoringWorker } from "./workers/monitoringWorker.js";
@@ -30,6 +31,7 @@ app.use("/api/services", serviceRoutes);
 app.use("/api/monitoring", monitoringRoutes);
 app.use("/api/health", healthRoutes);
 app.use("/api/incidents", incidentRoutes);
+app.use("/api/agents", agentRoutes);
 
 // Start server
 const PORT = process.env.PORT || 5000;

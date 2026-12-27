@@ -9,6 +9,7 @@ import Services from "./pages/Services";
 import Incidents from "./pages/Incidents";
 import Settings from "./pages/Settings";
 import Performance from "./pages/Performance";
+import Agents from "./pages/Agents";
 
 function App() {
     return (
@@ -23,6 +24,7 @@ function App() {
                 <Route path="/" element={<DashboardLayout />}>
 
                     <Route index element={<Overview />} />
+                    <Route path="agents" element={<Agents />} />
 
                     <Route path="services" element={<Services />} />
 

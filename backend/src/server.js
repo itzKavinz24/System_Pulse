@@ -10,6 +10,9 @@ import monitoringRoutes from "./routes/monitoringRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import incidentRoutes from "./routes/incidentRoutes.js";
 import agentRoutes from "./routes/agentRoutes.js";
+import {
+    startAgentHealthWorker
+} from "./workers/agentHealthWorker.js";
 
 // Monitoring worker
 import { startMonitoringWorker } from "./workers/monitoringWorker.js";
@@ -41,4 +44,6 @@ app.listen(PORT, () => {
 
     // Start automatic monitoring worker
     startMonitoringWorker();
+    startAgentHealthWorker();
+
 });

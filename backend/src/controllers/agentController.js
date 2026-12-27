@@ -1,8 +1,11 @@
 import {
     registerAgent,
     updateAgentHeartbeat,
-    saveAgentMetrics
+    saveAgentMetrics,
+     getAgentsByUser,
+    getAgentMetrics
 } from "../services/agentService.js";
+
 
 export const registerAgentController = async (req, res) => {
     try {
@@ -170,3 +173,47 @@ export const receiveAgentMetrics = async (req, res) => {
 };
 
 
+
+export const getAgentsController = async (req, res) => {
+    try {
+        const user_id = req.user.id;
+
+        const agents = await getAgentsByUser(user_id);
+
+        return res.status(200).json({
+            success: true,
+            data: agents
+        });
+
+    } catch (error) {
+        console.error("Fetch agents error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch agents."
+        });
+    }
+};
+
+
+export const getAgentMetricsController = async (req, res) => {
+    try {
+        const { agentId } = req.params;
+        const user_id = req.user.id;
+
+        const metrics = await getAgentMetrics(agentId, user_id);
+
+        return res.status(200).json({
+            success: true,
+            data: metrics
+        });
+
+    } catch (error) {
+        console.error("Fetch agent metrics error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch agent metrics."
+        });
+    }
+};

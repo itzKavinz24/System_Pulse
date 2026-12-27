@@ -4,17 +4,12 @@ import { randomBytes, createHash } from "crypto";
 
 // Register a new monitoring agent
 export const registerAgent = async (service_id, user_id) => {
-
-    // Generate a secure, random API key
     const apiKey = "sp_agent_" + randomBytes(32).toString("hex");
 
-    // Hash the key before storing it
     const apiKeyHash = createHash("sha256")
         .update(apiKey)
         .digest("hex");
 
-    // Insert only if the service belongs to the authenticated user
-    // and is active.
     const query = `
         INSERT INTO agents (
             service_id,
@@ -41,8 +36,6 @@ export const registerAgent = async (service_id, user_id) => {
 
     const result = await pool.query(query, values);
 
-    // No matching service means it doesn't exist,
-    // isn't owned by this user, or is inactive.
     if (result.rows.length === 0) {
         return null;
     }
@@ -55,7 +48,6 @@ export const registerAgent = async (service_id, user_id) => {
 
 // Update agent heartbeat
 export const updateAgentHeartbeat = async (agent_id) => {
-
     const query = `
         UPDATE agents
         SET
@@ -77,7 +69,6 @@ export const updateAgentHeartbeat = async (agent_id) => {
 
 // Store agent runtime metrics
 export const saveAgentMetrics = async (agent_id, metrics) => {
-
     const {
         cpu_usage_percent,
         memory_rss_bytes,
@@ -109,4 +100,54 @@ export const saveAgentMetrics = async (agent_id, metrics) => {
 
     return result.rows[0];
 };
- 
+
+// Fetch all agents belonging to a user
+export const getAgentsByUser = async (user_id) => {
+    const query = `
+        SELECT
+            a.id,
+            a.service_id,
+            s.name AS service_name,
+            a.status,
+            a.last_heartbeat,
+            a.agent_version,
+            a.created_at
+        FROM agents a
+        JOIN services s
+            ON a.service_id = s.id
+        WHERE s.user_id = $1
+        ORDER BY a.created_at DESC
+    `;
+
+    const result = await pool.query(query, [user_id]);
+
+    return result.rows;
+};
+
+// Fetch historical metrics for an agent
+export const getAgentMetrics = async (agent_id, user_id) => {
+    const query = `
+        SELECT
+            m.id,
+            m.agent_id,
+            m.cpu_usage_percent,
+            m.memory_rss_bytes,
+            m.heap_used_bytes,
+            m.heap_total_bytes,
+            m.recorded_at
+        FROM agent_metrics m
+        JOIN agents a
+            ON m.agent_id = a.id
+        JOIN services s
+            ON a.service_id = s.id
+        WHERE
+            a.id = $1
+            AND s.user_id = $2
+        ORDER BY m.recorded_at DESC
+        LIMIT 100
+    `;
+
+    const result = await pool.query(query, [agent_id, user_id]);
+
+    return result.rows;
+};

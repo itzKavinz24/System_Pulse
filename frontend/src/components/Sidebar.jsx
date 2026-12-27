@@ -5,6 +5,7 @@ import {
   Server,
   AlertTriangle,
   Settings,
+  Cpu,
 } from "lucide-react";
 
 import { NavLink } from "react-router-dom";
@@ -25,6 +26,11 @@ const navigationItems = [
     path: "/incidents",
     icon: AlertTriangle,
   },
+  {
+  name: "Agents",
+  path: "/agents",
+  icon: Cpu,
+},
   {
     name: "Performance",
     path: "/performance",

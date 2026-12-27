@@ -4,7 +4,9 @@ import express from "express";
 import {
     registerAgentController,
     receiveHeartbeat,
-    receiveAgentMetrics
+    receiveAgentMetrics,
+    getAgentsController,
+    getAgentMetricsController
 } from "../controllers/agentController.js";
 
 import {
@@ -36,6 +38,20 @@ router.post(
     "/metrics",
     authenticateAgent,
     receiveAgentMetrics
+);
+
+// Fetch all agents belonging to logged-in user
+router.get(
+    "/",
+    authenticateToken,
+    getAgentsController
+);
+
+// Fetch historical metrics for a particular agent
+router.get(
+    "/:agentId/metrics",
+    authenticateToken,
+    getAgentMetricsController
 );
 
 export default router;

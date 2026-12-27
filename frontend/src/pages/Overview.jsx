@@ -16,8 +16,6 @@ import { getIncidents } from "../services/incidentApi";
 
 function Overview() {
 
-    const USER_ID = "aa0a787f-910c-43e6-a56a-8cc2816bea09";
-
     const [services, setServices] = useState([]);
     const [monitoring, setMonitoring] = useState([]);
     const [incidents, setIncidents] = useState([]);
@@ -34,7 +32,6 @@ function Overview() {
 
         const fetchDashboardData = async () => {
 
-            // Don't start another request if one is already running
             if (isFetching.current) return;
 
             isFetching.current = true;
@@ -46,9 +43,9 @@ function Overview() {
                     monitoringData,
                     incidentData
                 ] = await Promise.all([
-                    getServices(USER_ID),
-                    getLatestServiceChecks(USER_ID),
-                    getIncidents(USER_ID)
+                    getServices(),
+                    getLatestServiceChecks(),
+                    getIncidents()
                 ]);
 
                 if (!isMounted) return;
@@ -61,10 +58,16 @@ function Overview() {
 
             } catch (err) {
 
-                console.error("Dashboard data fetching failed:", err);
+                console.error(
+                    "Dashboard data fetching failed:",
+                    err
+                );
 
                 if (isMounted) {
-                    setError("Unable to refresh dashboard data.");
+                    setError(
+                        err.response?.data?.message ||
+                        "Unable to refresh dashboard data."
+                    );
                 }
 
             } finally {
@@ -120,6 +123,8 @@ function Overview() {
     return (
 
         <div className="space-y-8">
+
+            {/* Page heading */}
 
             <div>
 
@@ -183,11 +188,15 @@ function Overview() {
                     Services registered with SystemPulse.
                 </p>
 
+                {/* Loading state */}
+
                 {loading && (
                     <p className="text-slate-400 py-8">
                         Loading dashboard data...
                     </p>
                 )}
+
+                {/* Error state */}
 
                 {error && (
                     <p className="text-red-400 py-4">
@@ -195,17 +204,21 @@ function Overview() {
                     </p>
                 )}
 
-                {!loading && services.length === 0 && (
+                {/* Empty state */}
+
+                {!loading && !error && services.length === 0 && (
                     <p className="text-slate-400 py-8">
                         No services registered yet.
                     </p>
                 )}
 
+                {/* Services list */}
+
                 {!loading && services.length > 0 && (
 
                     <div className="mt-6 space-y-3">
 
-                        {services.map((service) => {
+                        {services.map(service => {
 
                             const latestCheck = monitoring.find(
                                 check => check.service_id === service.id

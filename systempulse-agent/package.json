@@ -1,0 +1,20 @@
+{
+  "name": "systempulse-agent",
+  "version": "1.0.0",
+  "description": "Lightweight Node.js monitoring agent for SystemPulse",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test:collector": "node test-collector.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10"
+  }
+}

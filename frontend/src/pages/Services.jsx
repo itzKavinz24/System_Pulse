@@ -24,9 +24,6 @@ import {
     runManualHealthCheck
 } from "../services/monitoringApi";
 
-// Temporary user ID for development
-const USER_ID = "aa0a787f-910c-43e6-a56a-8cc2816bea09";
-
 const INITIAL_FORM_DATA = {
     name: "",
     health_url: "",
@@ -63,13 +60,14 @@ function Services() {
 
     // Fetch services and monitoring data
     const fetchServicesData = useCallback(async () => {
+
         try {
             setLoading(true);
             setError("");
 
             const [serviceData, monitoringData] = await Promise.all([
-                getServices(USER_ID),
-                getLatestServiceChecks(USER_ID)
+                getServices(),
+                getLatestServiceChecks()
             ]);
 
             setServices(serviceData);
@@ -77,11 +75,16 @@ function Services() {
 
         } catch (err) {
             console.error("Services fetching failed:", err);
-            setError("Unable to load services.");
+
+            setError(
+                err.response?.data?.message ||
+                "Unable to load services."
+            );
 
         } finally {
             setLoading(false);
         }
+
     }, []);
 
     // Fetch data when component loads
@@ -91,25 +94,30 @@ function Services() {
 
     // Handle form input changes
     const handleChange = (event) => {
+
         const { name, value } = event.target;
 
         setFormData((prev) => ({
             ...prev,
             [name]: value
         }));
+
     };
 
     // Open form for adding a service
     const handleAdd = () => {
+
         setEditingService(null);
         setFormData(INITIAL_FORM_DATA);
         setFormError("");
         setSuccessMessage("");
         setShowForm(true);
+
     };
 
     // Open form for editing a service
     const handleEdit = (service) => {
+
         setEditingService(service);
 
         setFormData({
@@ -122,18 +130,22 @@ function Services() {
         setFormError("");
         setSuccessMessage("");
         setShowForm(true);
+
     };
 
     // Close form and reset its state
     const handleCancel = () => {
+
         setShowForm(false);
         setEditingService(null);
         setFormData(INITIAL_FORM_DATA);
         setFormError("");
+
     };
 
     // Submit new or updated service
     const handleSubmit = async (event) => {
+
         event.preventDefault();
 
         setFormError("");
@@ -181,10 +193,11 @@ function Services() {
         }
 
         try {
+
             setSubmitting(true);
 
+            // User ID is obtained from JWT in backend
             const serviceData = {
-                user_id: USER_ID,
                 name: formData.name.trim(),
                 health_url: formData.health_url.trim(),
                 interval_seconds: interval,
@@ -192,13 +205,17 @@ function Services() {
             };
 
             if (editingService) {
+
                 await updateService(editingService.id, serviceData);
 
                 setSuccessMessage("Service updated successfully!");
+
             } else {
+
                 await createService(serviceData);
 
                 setSuccessMessage("Service registered successfully!");
+
             }
 
             setFormData(INITIAL_FORM_DATA);
@@ -208,6 +225,7 @@ function Services() {
             await fetchServicesData();
 
         } catch (err) {
+
             console.error("Service operation failed:", err);
 
             setFormError(
@@ -218,26 +236,33 @@ function Services() {
         } finally {
             setSubmitting(false);
         }
+
     };
 
     // Delete selected service
     const handleDelete = async () => {
+
         if (!deletingService) return;
 
         try {
+
             setDeleting(true);
             setError("");
 
             const deletedName = deletingService.name;
 
-            await deleteService(deletingService.id, USER_ID);
+            await deleteService(deletingService.id);
 
             setDeletingService(null);
-            setSuccessMessage(`${deletedName} deleted successfully!`);
+
+            setSuccessMessage(
+                `${deletedName} deleted successfully!`
+            );
 
             await fetchServicesData();
 
         } catch (err) {
+
             console.error("Service deletion failed:", err);
 
             setError(
@@ -248,11 +273,14 @@ function Services() {
         } finally {
             setDeleting(false);
         }
+
     };
 
     // Trigger an immediate health check
     const handleManualCheck = async (service) => {
+
         try {
+
             setCheckingServiceId(service.id);
             setError("");
             setSuccessMessage("");
@@ -263,10 +291,10 @@ function Services() {
                 `Health check completed for ${service.name}.`
             );
 
-            // Fetch the latest monitoring result
             await fetchServicesData();
 
         } catch (err) {
+
             console.error("Manual health check failed:", err);
 
             setError(
@@ -277,10 +305,12 @@ function Services() {
         } finally {
             setCheckingServiceId(null);
         }
+
     };
 
     // Find latest monitoring status
     const getServiceStatus = (service) => {
+
         if (!service.is_active) {
             return {
                 label: "Inactive",
@@ -308,9 +338,11 @@ function Services() {
                 : "text-red-400",
             responseTime: latestCheck.response_time_ms
         };
+
     };
 
     return (
+
         <div className="space-y-8">
 
             {/* Page heading */}
@@ -650,6 +682,7 @@ function Services() {
 
                                 </div>
                             );
+
                         })}
 
                     </div>
@@ -710,6 +743,7 @@ function Services() {
 
         </div>
     );
+
 }
 
 export default Services;

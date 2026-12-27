@@ -1,13 +1,9 @@
+
 import api from "./api";
 
 // Get latest monitoring results
-export const getLatestServiceChecks = async (userId) => {
-    const response = await api.get("/monitoring", {
-        params: {
-            user_id: userId
-        }
-    });
-
+export const getLatestServiceChecks = async () => {
+    const response = await api.get("/monitoring");
     return response.data.data;
 };
 

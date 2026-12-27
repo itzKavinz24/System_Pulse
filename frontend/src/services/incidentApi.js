@@ -1,36 +1,25 @@
 
 import api from "./api";
 
-// Fetch all incidents belonging to a user
-export const getIncidents = async (userId) => {
-    const response = await api.get("/incidents", {
-        params: {
-            user_id: userId
-        }
-    });
-
+// Fetch incidents belonging to the authenticated user
+export const getIncidents = async () => {
+    const response = await api.get("/incidents");
     return response.data.data;
 };
 
 // Acknowledge an incident
-export const acknowledgeIncident = async (incidentId, userId) => {
+export const acknowledgeIncident = async (incidentId) => {
     const response = await api.patch(
-        `/incidents/${incidentId}/acknowledge`,
-        {
-            user_id: userId
-        }
+        `/incidents/${incidentId}/acknowledge`
     );
 
     return response.data.data;
 };
 
 // Resolve an incident
-export const resolveIncident = async (incidentId, userId) => {
+export const resolveIncident = async (incidentId) => {
     const response = await api.patch(
-        `/incidents/${incidentId}/resolve`,
-        {
-            user_id: userId
-        }
+        `/incidents/${incidentId}/resolve`
     );
 
     return response.data.data;

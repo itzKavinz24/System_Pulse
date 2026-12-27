@@ -1,16 +1,8 @@
-
 import api from "./api";
 
-// Fetch historical health checks for a service
-export const getServiceCheckHistory = async (serviceId, userId) => {
-
+export const getServiceCheckHistory = async (serviceId) => {
     const response = await api.get(
-        `/monitoring/${serviceId}/history`,
-        {
-            params: {
-                user_id: userId
-            }
-        }
+        `/monitoring/${serviceId}/history`
     );
 
     return response.data.data;

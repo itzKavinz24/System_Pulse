@@ -15,9 +15,6 @@ import {
     resolveIncident
 } from "../services/incidentApi";
 
-// Temporary user ID for development
-const USER_ID = "aa0a787f-910c-43e6-a56a-8cc2816bea09";
-
 // Format timestamps
 function formatDate(date) {
     if (!date) return "Not available";
@@ -75,7 +72,8 @@ function Incidents() {
 
             setError("");
 
-            const data = await getIncidents(USER_ID);
+            // JWT identifies the authenticated user
+            const data = await getIncidents();
 
             setIncidents(data);
 
@@ -131,7 +129,7 @@ function Incidents() {
             setError("");
             setSuccessMessage("");
 
-            await acknowledgeIncident(incident.id, USER_ID);
+            await acknowledgeIncident(incident.id);
 
             setSuccessMessage(
                 `Incident for ${
@@ -173,7 +171,7 @@ function Incidents() {
             setError("");
             setSuccessMessage("");
 
-            await resolveIncident(incident.id, USER_ID);
+            await resolveIncident(incident.id);
 
             setSuccessMessage(
                 `Incident for ${
@@ -203,7 +201,6 @@ function Incidents() {
     };
 
     // Calculate incident statistics
-
     const openIncidents = incidents.filter(
         incident => incident.status === "OPEN"
     ).length;
@@ -373,7 +370,7 @@ function Incidents() {
 
             {/* Incident list */}
 
-            {!loading && incidents.length > 0 && (
+            {!loading && !error && incidents.length > 0 && (
 
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
 

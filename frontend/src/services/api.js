@@ -1,3 +1,4 @@
+
 import axios from "axios";
 
 const api = axios.create({
@@ -8,7 +9,7 @@ const api = axios.create({
     },
 });
 
-// Request interceptor
+// Attach JWT to requests
 api.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem("systempulse_token");
@@ -19,7 +20,24 @@ api.interceptors.request.use(
 
         return config;
     },
+    (error) => Promise.reject(error)
+);
+
+// Handle invalid or expired JWT
+api.interceptors.response.use(
+    (response) => response,
     (error) => {
+        const status = error.response?.status;
+
+        const isLoginRequest = error.config?.url?.includes("/auth/login");
+
+        if (status === 401 && !isLoginRequest) {
+            localStorage.removeItem("systempulse_token");
+            localStorage.removeItem("systempulse_user");
+
+            window.location.assign("/login");
+        }
+
         return Promise.reject(error);
     }
 );

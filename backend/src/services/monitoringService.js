@@ -129,3 +129,41 @@ export const checkService = async (service) => {
         client.release();
     }
 };
+// Get the latest monitoring status of every service belonging to a user
+export const getLatestServiceChecks = async (user_id) => {
+
+    const query = `
+        SELECT
+            s.id AS service_id,
+            s.name,
+            s.is_active,
+            latest.status,
+            latest.status_code,
+            latest.response_time_ms,
+            latest.error_message,
+            latest.checked_at
+
+        FROM services s
+
+        LEFT JOIN LATERAL (
+            SELECT
+                status,
+                status_code,
+                response_time_ms,
+                error_message,
+                checked_at
+            FROM service_checks
+            WHERE service_id = s.id
+            ORDER BY checked_at DESC
+            LIMIT 1
+        ) latest ON TRUE
+
+        WHERE s.user_id = $1
+
+        ORDER BY s.created_at DESC
+    `;
+
+    const result = await pool.query(query, [user_id]);
+
+    return result.rows;
+};

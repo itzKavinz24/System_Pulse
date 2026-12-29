@@ -2,6 +2,7 @@
 import pool from "../config/db.js";
 import { performance } from "node:perf_hooks";
 
+
 export const checkService = async (service) => {
     let status = "DOWN";
     let statusCode = null;
@@ -33,13 +34,13 @@ export const checkService = async (service) => {
         errorMessage = error.message;
     }
 
-    // 2. Save result and update incident state atomically
+    // 2. Start database transaction
     const client = await pool.connect();
 
     try {
         await client.query("BEGIN");
 
-        // Lock this service row to avoid concurrent counter updates
+        // Lock service row
         const serviceResult = await client.query(
             `SELECT id, consecutive_failures, failure_threshold
              FROM services
@@ -54,13 +55,26 @@ export const checkService = async (service) => {
 
         const currentService = serviceResult.rows[0];
 
-        // 3. Calculate consecutive failures
+        // 3. Get previous health status
+        const previousCheckResult = await client.query(
+            `SELECT status
+             FROM service_checks
+             WHERE service_id = $1
+             ORDER BY checked_at DESC
+             LIMIT 1`,
+            [service.id]
+        );
+
+        const previousStatus =
+            previousCheckResult.rows[0]?.status ?? null;
+
+        // 4. Calculate consecutive failures
         const consecutiveFailures =
             status === "DOWN"
                 ? currentService.consecutive_failures + 1
                 : 0;
 
-        // 4. Insert health-check result
+        // 5. Insert health-check result
         const checkResult = await client.query(
             `INSERT INTO service_checks
              (service_id, status, status_code, response_time_ms, error_message)
@@ -75,7 +89,7 @@ export const checkService = async (service) => {
             ]
         );
 
-        // 5. Update service failure counter
+        // 6. Update service failure counter
         await client.query(
             `UPDATE services
              SET consecutive_failures = $1,
@@ -84,7 +98,7 @@ export const checkService = async (service) => {
             [consecutiveFailures, service.id]
         );
 
-        // 6. Create or update incident after threshold is reached
+        // 7. Create or update incident after threshold
         if (
             status === "DOWN" &&
             consecutiveFailures >= currentService.failure_threshold
@@ -104,7 +118,7 @@ export const checkService = async (service) => {
             );
         }
 
-        // 7. Resolve active incident when service recovers
+        // 8. Resolve active incident when service recovers
         if (status === "UP") {
             await client.query(
                 `UPDATE incidents
@@ -119,7 +133,11 @@ export const checkService = async (service) => {
 
         await client.query("COMMIT");
 
-        return checkResult.rows[0];
+        // Return both current and previous status
+        return {
+            ...checkResult.rows[0],
+            previous_status: previousStatus
+        };
 
     } catch (error) {
         await client.query("ROLLBACK");
@@ -129,6 +147,7 @@ export const checkService = async (service) => {
         client.release();
     }
 };
+
 // Get the latest monitoring status of every service belonging to a user
 export const getLatestServiceChecks = async (user_id) => {
 

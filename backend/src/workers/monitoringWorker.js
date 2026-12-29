@@ -1,5 +1,7 @@
+
 import pool from "../config/db.js";
 import { checkService } from "../services/monitoringService.js";
+import { getIO } from "../config/socket.js";
 
 // Stores the next scheduled check time for each service
 const nextRunAt = new Map();
@@ -46,6 +48,32 @@ const pollServices = async () => {
                     console.log(
                         `${service.name}: ${check.status}`
                     );
+
+                    // Emit only when an existing status changes
+                    if (
+                        check.previous_status !== null &&
+                        check.previous_status !== check.status
+                    ) {
+                        const io = getIO();
+
+                        io.to(`user:${service.user_id}`).emit(
+                            "service_status_changed",
+                            {
+                                service_id: service.id,
+                                service_name: service.name,
+                                previous_status: check.previous_status,
+                                status: check.status,
+                                status_code: check.status_code,
+                                response_time_ms: check.response_time_ms,
+                                checked_at: check.checked_at
+                            }
+                        );
+
+                        console.log(
+                            `Real-time status event emitted for ${service.name}`
+                        );
+                    }
+
                 } catch (error) {
                     console.error(
                         `Failed to check ${service.name}:`,
@@ -65,7 +93,7 @@ const pollServices = async () => {
     } catch (error) {
         console.error("Monitoring worker error:", error);
     } finally {
-        // Schedule the next polling cycle only after this one finishes
+        // Schedule next polling cycle after this one finishes
         setTimeout(pollServices, POLL_INTERVAL_MS);
     }
 };

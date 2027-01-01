@@ -6,6 +6,8 @@ import {
     getAgentMetrics
 } from "../services/agentApi";
 
+import socket from "../services/socket";
+
 import {
     LineChart,
     Line,
@@ -22,7 +24,7 @@ function Agents() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    // Fetch agents and their metric history
+    // Fetch initial agent information and metric history
     useEffect(() => {
         let isMounted = true;
 
@@ -37,7 +39,7 @@ function Agents() {
 
                             return {
                                 agentId: agent.id,
-                                history: history
+                                history: Array.isArray(history) ? history : []
                             };
 
                         } catch (err) {
@@ -63,7 +65,44 @@ function Agents() {
                 });
 
                 setAgents(agentData);
-                setMetrics(metricsMap);
+
+                // Merge API history with any live metrics already received.
+                // This prevents the initial API response from overwriting
+                // newer Socket.IO events.
+                setMetrics((previousMetrics) => {
+                    const mergedMetrics = { ...metricsMap };
+
+                    Object.entries(previousMetrics).forEach(
+                        ([agentId, liveHistory]) => {
+                            const apiHistory = mergedMetrics[agentId] || [];
+
+                            const combinedHistory = [
+                                ...liveHistory,
+                                ...apiHistory
+                            ];
+
+                            const uniqueHistory = Array.from(
+                                new Map(
+                                    combinedHistory.map((item) => [
+                                        item.id,
+                                        item
+                                    ])
+                                ).values()
+                            );
+
+                            mergedMetrics[agentId] = uniqueHistory
+                                .sort(
+                                    (a, b) =>
+                                        new Date(b.recorded_at).getTime() -
+                                        new Date(a.recorded_at).getTime()
+                                )
+                                .slice(0, 100);
+                        }
+                    );
+
+                    return mergedMetrics;
+                });
+
                 setError("");
 
             } catch (err) {
@@ -80,19 +119,109 @@ function Agents() {
             }
         };
 
-        // Initial fetch
         fetchAgentData();
 
-        // Refresh every 20 seconds
-        const intervalId = setInterval(fetchAgentData, 20000);
-
-        // Cleanup
         return () => {
             isMounted = false;
-            clearInterval(intervalId);
         };
 
     }, []);
+
+
+    // Listen for real-time agent metric updates
+    useEffect(() => {
+
+        const handleAgentMetricsUpdate = (data) => {
+            console.log("FRONTEND RECEIVED AGENT METRICS:", data);
+
+            if (!data || !data.agent_id || !data.id) {
+                console.error("Invalid agent metrics payload:", data);
+                return;
+            }
+
+            setMetrics((previousMetrics) => {
+
+                const agentHistory = previousMetrics[data.agent_id] || [];
+
+                // Prevent duplicate metric records
+                const alreadyExists = agentHistory.some(
+                    (item) => item.id === data.id
+                );
+
+                if (alreadyExists) {
+                    return previousMetrics;
+                }
+
+                // Insert the newest record
+                const updatedHistory = [
+                    data,
+                    ...agentHistory
+                ]
+                    .sort(
+                        (a, b) =>
+                            new Date(b.recorded_at).getTime() -
+                            new Date(a.recorded_at).getTime()
+                    )
+                    .slice(0, 100);
+
+                console.log(
+                    `Updating metrics for agent ${data.agent_id}`
+                );
+
+                return {
+                    ...previousMetrics,
+                    [data.agent_id]: updatedHistory
+                };
+            });
+        };
+
+        socket.on(
+            "agent_metrics_updated",
+            handleAgentMetricsUpdate
+        );
+
+        return () => {
+            socket.off(
+                "agent_metrics_updated",
+                handleAgentMetricsUpdate
+            );
+        };
+
+    }, []);
+
+
+    // Listen for agent connection status changes
+    useEffect(() => {
+
+        const handleAgentStatusChange = (data) => {
+            console.log("Real-time agent status received:", data);
+
+            setAgents((previousAgents) =>
+                previousAgents.map((agent) =>
+                    agent.id === data.agent_id
+                        ? {
+                            ...agent,
+                            status: data.status
+                        }
+                        : agent
+                )
+            );
+        };
+
+        socket.on(
+            "agent_status_changed",
+            handleAgentStatusChange
+        );
+
+        return () => {
+            socket.off(
+                "agent_status_changed",
+                handleAgentStatusChange
+            );
+        };
+
+    }, []);
+
 
     // Agent status counts
     const connectedAgents = agents.filter(
@@ -101,12 +230,14 @@ function Agents() {
 
     const disconnectedAgents = agents.length - connectedAgents;
 
+
     // Convert bytes to MB
     const formatBytes = (bytes) => {
         if (bytes == null) return "N/A";
 
         return `${(Number(bytes) / (1024 * 1024)).toFixed(2)} MB`;
     };
+
 
     if (loading) {
         return (
@@ -124,6 +255,7 @@ function Agents() {
         );
     }
 
+
     return (
         <div className="space-y-8">
 
@@ -137,6 +269,7 @@ function Agents() {
                     Monitor application agents and resource utilization.
                 </p>
             </div>
+
 
             {/* Summary cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -172,6 +305,7 @@ function Agents() {
                 </div>
 
             </div>
+
 
             {/* Registered agents table */}
             <div className="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden">
@@ -213,10 +347,7 @@ function Agents() {
                             ) : (
                                 agents.map((agent) => {
 
-                                    // Get complete history
                                     const history = metrics[agent.id] || [];
-
-                                    // First record is the latest
                                     const latest = history[0] || null;
 
                                     return (
@@ -233,7 +364,6 @@ function Agents() {
                                                 {agent.id}
                                             </td>
 
-                                            {/* Agent version */}
                                             <td className="px-5 py-4 text-slate-300 font-mono">
                                                 {agent.agent_version || "Unknown"}
                                             </td>
@@ -284,6 +414,7 @@ function Agents() {
                 </div>
             </div>
 
+
             {/* Historical resource monitoring */}
             <div className="space-y-6">
 
@@ -299,8 +430,8 @@ function Agents() {
 
                 {agents.map((agent) => {
 
-                    // API returns newest records first.
-                    // Reverse to display charts chronologically.
+                    // API and Socket.IO history are stored newest first.
+                    // Reverse the records for chronological chart display.
                     const history = [...(metrics[agent.id] || [])]
                         .reverse()
                         .map((item) => ({
@@ -330,6 +461,7 @@ function Agents() {
                                 </p>
                             ) : (
                                 <>
+
                                     {/* CPU chart */}
                                     <div>
                                         <h4 className="text-sm font-medium text-slate-300 mb-4">
@@ -379,6 +511,7 @@ function Agents() {
                                         </ResponsiveContainer>
                                     </div>
 
+
                                     {/* Memory chart */}
                                     <div>
                                         <h4 className="text-sm font-medium text-slate-300 mb-4">
@@ -426,6 +559,7 @@ function Agents() {
                                             </LineChart>
                                         </ResponsiveContainer>
                                     </div>
+
                                 </>
                             )}
 

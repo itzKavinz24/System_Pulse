@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 
 import {
     Server,
@@ -14,6 +14,8 @@ import { getServices } from "../services/serviceApi";
 import { getLatestServiceChecks } from "../services/monitoringApi";
 import { getIncidents } from "../services/incidentApi";
 
+import socket from "../services/socket";
+
 function Overview() {
 
     const [services, setServices] = useState([]);
@@ -23,18 +25,12 @@ function Overview() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    // Prevent overlapping API requests
-    const isFetching = useRef(false);
-
+    // Fetch initial dashboard data
     useEffect(() => {
 
         let isMounted = true;
 
         const fetchDashboardData = async () => {
-
-            if (isFetching.current) return;
-
-            isFetching.current = true;
 
             try {
 
@@ -66,13 +62,11 @@ function Overview() {
                 if (isMounted) {
                     setError(
                         err.response?.data?.message ||
-                        "Unable to refresh dashboard data."
+                        "Unable to load dashboard data."
                     );
                 }
 
             } finally {
-
-                isFetching.current = false;
 
                 if (isMounted) {
                     setLoading(false);
@@ -82,18 +76,161 @@ function Overview() {
 
         };
 
-        // Initial API call
         fetchDashboardData();
 
-        // Automatically refresh every 10 seconds
-        const intervalId = setInterval(() => {
-            fetchDashboardData();
-        }, 10000);
-
-        // Cleanup when component unmounts
         return () => {
             isMounted = false;
-            clearInterval(intervalId);
+        };
+
+    }, []);
+
+    // Listen for real-time service status changes
+    useEffect(() => {
+
+        const handleServiceStatusChange = (data) => {
+
+            console.log(
+                "Overview: Real-time service update:",
+                data
+            );
+
+            setMonitoring((prevMonitoring) => {
+
+                const existingIndex = prevMonitoring.findIndex(
+                    item => item.service_id === data.service_id
+                );
+
+                const updatedCheck = {
+                    service_id: data.service_id,
+                    status: data.status,
+                    status_code: data.status_code,
+                    response_time_ms: data.response_time_ms,
+                    error_message: data.error_message ?? null,
+                    checked_at: data.checked_at
+                };
+
+                if (existingIndex !== -1) {
+
+                    return prevMonitoring.map((item, index) =>
+                        index === existingIndex
+                            ? { ...item, ...updatedCheck }
+                            : item
+                    );
+
+                }
+
+                return [
+                    ...prevMonitoring,
+                    updatedCheck
+                ];
+
+            });
+
+        };
+
+        socket.on(
+            "service_status_changed",
+            handleServiceStatusChange
+        );
+
+        return () => {
+
+            socket.off(
+                "service_status_changed",
+                handleServiceStatusChange
+            );
+
+        };
+
+    }, []);
+
+    // Listen for real-time incident events
+    useEffect(() => {
+
+        // Handle newly created incident
+        const handleIncidentCreated = (data) => {
+
+            console.log(
+                "Overview: New incident received:",
+                data
+            );
+
+            const newIncident = {
+                ...data.incident,
+                service_name:
+                    data.service_name ||
+                    data.incident.service_name
+            };
+
+            setIncidents((prevIncidents) => {
+
+                const alreadyExists = prevIncidents.some(
+                    incident => incident.id === newIncident.id
+                );
+
+                if (alreadyExists) {
+                    return prevIncidents.map(incident =>
+                        incident.id === newIncident.id
+                            ? { ...incident, ...newIncident }
+                            : incident
+                    );
+                }
+
+                return [
+                    newIncident,
+                    ...prevIncidents
+                ];
+
+            });
+
+        };
+
+        // Handle resolved incident
+        const handleIncidentResolved = (data) => {
+
+            console.log(
+                "Overview: Incident resolved:",
+                data
+            );
+
+            setIncidents((prevIncidents) => {
+
+                return prevIncidents.map((incident) =>
+                    incident.id === data.incident.id
+                        ? {
+                            ...incident,
+                            ...data.incident,
+                            status: "RESOLVED"
+                        }
+                        : incident
+                );
+
+            });
+
+        };
+
+        socket.on(
+            "incident_created",
+            handleIncidentCreated
+        );
+
+        socket.on(
+            "incident_resolved",
+            handleIncidentResolved
+        );
+
+        return () => {
+
+            socket.off(
+                "incident_created",
+                handleIncidentCreated
+            );
+
+            socket.off(
+                "incident_resolved",
+                handleIncidentResolved
+            );
+
         };
 
     }, []);

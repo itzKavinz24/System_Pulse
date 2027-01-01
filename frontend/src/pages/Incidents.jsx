@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 import {
     AlertTriangle,
@@ -14,6 +14,8 @@ import {
     acknowledgeIncident,
     resolveIncident
 } from "../services/incidentApi";
+
+import socket from "../services/socket";
 
 // Format timestamps
 function formatDate(date) {
@@ -52,27 +54,17 @@ function Incidents() {
     // Track the incident currently being updated
     const [actionLoading, setActionLoading] = useState(null);
 
-    // Prevent overlapping fetch requests
-    const isFetching = useRef(false);
-
     // Fetch incidents
     const fetchIncidents = useCallback(async (showLoader = false) => {
 
-        // Prevent another request if one is already running
-        if (isFetching.current) return;
-
-        isFetching.current = true;
-
         try {
 
-            // Show loading only when requested
             if (showLoader) {
                 setLoading(true);
             }
 
             setError("");
 
-            // JWT identifies the authenticated user
             const data = await getIncidents();
 
             setIncidents(data);
@@ -88,8 +80,6 @@ function Incidents() {
 
         } finally {
 
-            isFetching.current = false;
-
             if (showLoader) {
                 setLoading(false);
             }
@@ -98,23 +88,105 @@ function Incidents() {
 
     }, []);
 
-    // Initial fetch and automatic polling
+    // Initial incident fetch
     useEffect(() => {
 
-        // Fetch incidents when component loads
         fetchIncidents(true);
 
-        // Refresh incidents every 10 seconds
-        const intervalId = setInterval(() => {
-            fetchIncidents();
-        }, 10000);
+    }, [fetchIncidents]);
 
-        // Cleanup when component unmounts
-        return () => {
-            clearInterval(intervalId);
+    // Listen for real-time incident events
+    useEffect(() => {
+
+        // Handle newly created incident
+        const handleIncidentCreated = (data) => {
+
+            console.log("New incident received:", data);
+
+            const newIncident = {
+                ...data.incident,
+                service_name:
+                    data.service_name ||
+                    data.incident.service_name
+            };
+
+            setIncidents((prevIncidents) => {
+
+                // Prevent duplicate incidents
+                const alreadyExists = prevIncidents.some(
+                    incident => incident.id === newIncident.id
+                );
+
+                if (alreadyExists) {
+                    return prevIncidents.map(incident =>
+                        incident.id === newIncident.id
+                            ? { ...incident, ...newIncident }
+                            : incident
+                    );
+                }
+
+                return [
+                    newIncident,
+                    ...prevIncidents
+                ];
+
+            });
+
         };
 
-    }, [fetchIncidents]);
+        // Handle resolved incident
+        const handleIncidentResolved = (data) => {
+
+            console.log("Incident resolved:", data);
+
+            setIncidents((prevIncidents) => {
+
+                return prevIncidents.map((incident) =>
+
+                    incident.id === data.incident.id
+                        ? {
+                            ...incident,
+                            ...data.incident,
+                            service_name:
+                                data.service_name ||
+                                incident.service_name,
+                            status: "RESOLVED"
+                        }
+                        : incident
+
+                );
+
+            });
+
+        };
+
+        // Register Socket.IO listeners
+        socket.on(
+            "incident_created",
+            handleIncidentCreated
+        );
+
+        socket.on(
+            "incident_resolved",
+            handleIncidentResolved
+        );
+
+        // Remove listeners on component unmount
+        return () => {
+
+            socket.off(
+                "incident_created",
+                handleIncidentCreated
+            );
+
+            socket.off(
+                "incident_resolved",
+                handleIncidentResolved
+            );
+
+        };
+
+    }, []);
 
     // Acknowledge an incident
     const handleAcknowledge = async (incident) => {
@@ -139,6 +211,7 @@ function Incidents() {
                 } acknowledged successfully.`
             );
 
+            // Fetch updated incident after manual action
             await fetchIncidents();
 
         } catch (err) {
@@ -158,7 +231,7 @@ function Incidents() {
 
     };
 
-    // Resolve an incident
+    // Resolve an incident manually
     const handleResolve = async (incident) => {
 
         try {
@@ -181,6 +254,7 @@ function Incidents() {
                 } resolved successfully.`
             );
 
+            // Fetch updated incident after manual action
             await fetchIncidents();
 
         } catch (err) {

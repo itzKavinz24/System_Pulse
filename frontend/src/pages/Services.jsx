@@ -1,4 +1,4 @@
-
+import socket from "../services/socket";
 import { useState, useEffect, useCallback } from "react";
 
 import {
@@ -91,6 +91,58 @@ function Services() {
     useEffect(() => {
         fetchServicesData();
     }, [fetchServicesData]);
+
+// Listen for real-time service status changes
+useEffect(() => {
+
+    const handleServiceStatusChange = (data) => {
+
+        console.log("Real-time service update:", data);
+
+        setMonitoring((prevMonitoring) => {
+
+            const existingIndex = prevMonitoring.findIndex(
+                (item) => item.service_id === data.service_id
+            );
+
+            const updatedCheck = {
+                service_id: data.service_id,
+                status: data.status,
+                status_code: data.status_code,
+                response_time_ms: data.response_time_ms,
+                error_message: data.error_message ?? null,
+                checked_at: data.checked_at
+            };
+
+            // Update existing monitoring record
+            if (existingIndex !== -1) {
+                return prevMonitoring.map((item, index) =>
+                    index === existingIndex
+                        ? { ...item, ...updatedCheck }
+                        : item
+                );
+            }
+
+            // Add record if no previous monitoring data exists
+            return [updatedCheck, ...prevMonitoring];
+        });
+    };
+
+    socket.on(
+        "service_status_changed",
+        handleServiceStatusChange
+    );
+
+    // Remove listener when component unmounts
+    return () => {
+        socket.off(
+            "service_status_changed",
+            handleServiceStatusChange
+        );
+    };
+
+}, []);
+
 
     // Handle form input changes
     const handleChange = (event) => {

@@ -1,6 +1,7 @@
 
 import pool from "../config/db.js";
 import { randomBytes, createHash } from "crypto";
+import { getIO } from "../config/socket.js";
 
 // Register a new monitoring agent
 export const registerAgent = async (service_id, user_id) => {
@@ -47,6 +48,7 @@ export const registerAgent = async (service_id, user_id) => {
     };
 };
 
+
 // Update agent heartbeat and version
 export const updateAgentHeartbeat = async (
     agent_id,
@@ -77,7 +79,8 @@ export const updateAgentHeartbeat = async (
     return result.rows[0];
 };
 
-// Store agent runtime metrics
+
+// Store agent runtime metrics and emit real-time update
 export const saveAgentMetrics = async (agent_id, metrics) => {
 
     const {
@@ -109,8 +112,42 @@ export const saveAgentMetrics = async (agent_id, metrics) => {
 
     const result = await pool.query(query, values);
 
-    return result.rows[0];
+    const savedMetrics = result.rows[0];
+
+    try {
+        const io = getIO();
+
+        const ownerResult = await pool.query(
+            `
+            SELECT s.user_id
+            FROM agents a
+            JOIN services s
+                ON a.service_id = s.id
+            WHERE a.id = $1
+            `,
+            [agent_id]
+        );
+
+        if (ownerResult.rows.length > 0) {
+
+            const userId = ownerResult.rows[0].user_id;
+
+            io.to(`user:${userId}`).emit(
+                "agent_metrics_updated",
+                savedMetrics
+            );
+        }
+
+    } catch (error) {
+        console.error(
+            "Failed to emit agent metrics:",
+            error.message
+        );
+    }
+
+    return savedMetrics;
 };
+
 
 // Fetch all agents belonging to a user
 export const getAgentsByUser = async (user_id) => {
@@ -135,6 +172,7 @@ export const getAgentsByUser = async (user_id) => {
 
     return result.rows;
 };
+
 
 // Fetch historical metrics for an agent
 export const getAgentMetrics = async (agent_id, user_id) => {

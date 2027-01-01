@@ -1,18 +1,25 @@
 
 import pool from "../config/db.js";
+import { getIO } from "../config/socket.js";
 import { performance } from "node:perf_hooks";
 
 
+
 export const checkService = async (service) => {
+
     let status = "DOWN";
     let statusCode = null;
     let errorMessage = null;
     let responseTime = 0;
 
+    let incidentCreated = null;
+    let incidentResolved = null;
+
     // 1. Perform HTTP health check
     const startTime = performance.now();
 
     try {
+
         const response = await fetch(service.health_url, {
             method: "GET",
             signal: AbortSignal.timeout(
@@ -20,7 +27,10 @@ export const checkService = async (service) => {
             )
         });
 
-        responseTime = Math.round(performance.now() - startTime);
+        responseTime = Math.round(
+            performance.now() - startTime
+        );
+
         statusCode = response.status;
 
         if (response.ok) {
@@ -30,21 +40,36 @@ export const checkService = async (service) => {
         }
 
     } catch (error) {
-        responseTime = Math.round(performance.now() - startTime);
+
+        responseTime = Math.round(
+            performance.now() - startTime
+        );
+
         errorMessage = error.message;
+
     }
 
     // 2. Start database transaction
     const client = await pool.connect();
 
+    let checkResult;
+    let previousStatus = null;
+
     try {
+
         await client.query("BEGIN");
 
         // Lock service row
         const serviceResult = await client.query(
-            `SELECT id, consecutive_failures, failure_threshold
+            `SELECT
+                id,
+                name,
+                user_id,
+                consecutive_failures,
+                failure_threshold
              FROM services
-             WHERE id = $1 AND is_active = TRUE
+             WHERE id = $1
+               AND is_active = TRUE
              FOR UPDATE`,
             [service.id]
         );
@@ -65,7 +90,7 @@ export const checkService = async (service) => {
             [service.id]
         );
 
-        const previousStatus =
+        previousStatus =
             previousCheckResult.rows[0]?.status ?? null;
 
         // 4. Calculate consecutive failures
@@ -75,9 +100,10 @@ export const checkService = async (service) => {
                 : 0;
 
         // 5. Insert health-check result
-        const checkResult = await client.query(
+        checkResult = await client.query(
             `INSERT INTO service_checks
-             (service_id, status, status_code, response_time_ms, error_message)
+             (service_id, status, status_code,
+              response_time_ms, error_message)
              VALUES ($1, $2, $3, $4, $5)
              RETURNING *`,
             [
@@ -98,13 +124,25 @@ export const checkService = async (service) => {
             [consecutiveFailures, service.id]
         );
 
-        // 7. Create or update incident after threshold
+        // 7. Create incident after failure threshold
         if (
             status === "DOWN" &&
             consecutiveFailures >= currentService.failure_threshold
         ) {
-            await client.query(
-                `INSERT INTO incidents (service_id, failure_count)
+
+            // Check whether an active incident already exists
+            const existingIncident = await client.query(
+                `SELECT id
+                 FROM incidents
+                 WHERE service_id = $1
+                   AND status IN ('OPEN', 'ACKNOWLEDGED')
+                 LIMIT 1`,
+                [service.id]
+            );
+
+            const incidentResult = await client.query(
+                `INSERT INTO incidents
+                    (service_id, failure_count)
                  VALUES ($1, $2)
                  ON CONFLICT (service_id)
                  WHERE status IN ('OPEN', 'ACKNOWLEDGED')
@@ -113,40 +151,110 @@ export const checkService = async (service) => {
                         incidents.failure_count,
                         EXCLUDED.failure_count
                     ),
-                    updated_at = NOW()`,
+                    updated_at = NOW()
+                 RETURNING *`,
                 [service.id, consecutiveFailures]
             );
+
+            // Emit creation event only for a new incident
+            if (existingIncident.rows.length === 0) {
+                incidentCreated = incidentResult.rows[0];
+            }
+
         }
 
         // 8. Resolve active incident when service recovers
         if (status === "UP") {
-            await client.query(
+
+            const resolvedResult = await client.query(
                 `UPDATE incidents
                  SET status = 'RESOLVED',
                      resolved_at = NOW(),
                      updated_at = NOW()
                  WHERE service_id = $1
-                   AND status IN ('OPEN', 'ACKNOWLEDGED')`,
+                   AND status IN ('OPEN', 'ACKNOWLEDGED')
+                 RETURNING *`,
                 [service.id]
             );
+
+            if (resolvedResult.rows.length > 0) {
+                incidentResolved = resolvedResult.rows[0];
+            }
+
         }
 
+        // 9. Commit database transaction
         await client.query("COMMIT");
 
-        // Return both current and previous status
-        return {
-            ...checkResult.rows[0],
-            previous_status: previousStatus
-        };
-
     } catch (error) {
+
         await client.query("ROLLBACK");
         throw error;
 
     } finally {
+
         client.release();
+
     }
+
+    // 10. Emit Socket.IO events AFTER successful commit
+    // Socket failures must not affect committed database records.
+    try {
+
+        const io = getIO();
+        const room = `user:${service.user_id}`;
+
+        if (incidentCreated) {
+
+            io.to(room).emit(
+                "incident_created",
+                {
+                    service_id: service.id,
+                    service_name: service.name,
+                    incident: incidentCreated
+                }
+            );
+
+            console.log(
+                `Incident created event emitted for ${service.name}`
+            );
+
+        }
+
+        if (incidentResolved) {
+
+            io.to(room).emit(
+                "incident_resolved",
+                {
+                    service_id: service.id,
+                    service_name: service.name,
+                    incident: incidentResolved
+                }
+            );
+
+            console.log(
+                `Incident resolved event emitted for ${service.name}`
+            );
+
+        }
+
+    } catch (socketError) {
+
+        console.error(
+            "Incident Socket.IO emission failed:",
+            socketError.message
+        );
+
+    }
+
+    // Return health check result
+    return {
+        ...checkResult.rows[0],
+        previous_status: previousStatus
+    };
+
 };
+
 
 // Get the latest monitoring status of every service belonging to a user
 export const getLatestServiceChecks = async (user_id) => {
